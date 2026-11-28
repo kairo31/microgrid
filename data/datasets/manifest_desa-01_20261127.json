@@ -1,0 +1,25 @@
+{
+  "version": "20261127",
+  "device_id": "desa-01",
+  "file": "exogenous_desa-01_20261127.parquet",
+  "sha256": "00f24a15a2e234868a22a269719e963f032b41c1443a4ca336cf925f08ebab7a",
+  "rows": 288,
+  "episodes_included": [
+    "2026-11-27T12:00:00Z",
+    "2026-11-28T12:00:00Z"
+  ],
+  "episodes_rejected": [],
+  "n_imputed_slots": 0,
+  "columns": [
+    "episode_start",
+    "slot",
+    "ts",
+    "p_load_kw",
+    "p_pv_kw",
+    "p_hydro_kw",
+    "flex_total_kwh",
+    "imputed"
+  ],
+  "note": "hanya variabel eksogen; SoC dan status genset disimulasikan environment",
+  "created_at": "2026-11-27T00:52:33Z"
+}

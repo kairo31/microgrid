@@ -1,0 +1,30 @@
+{
+  "study": "sac_S2_small_sedang",
+  "finished": 25,
+  "complete": 13,
+  "value_kRp_per_day": 24.02771947343686,
+  "model_params": {
+    "learning_rate": 0.00013974818725220311,
+    "gamma": 0.9650865721751264,
+    "buffer_size": 100000,
+    "tau": 0.02658526770996546,
+    "ent_coef": "auto",
+    "batch_size": 64,
+    "gradient_steps": 2
+  },
+  "algo": "sac",
+  "scenario": "S2",
+  "arch": "small",
+  "fuel": "sedang",
+  "budget": {
+    "n_trials": 30,
+    "timesteps": 100000,
+    "seeds": 2,
+    "val_days": 20,
+    "n_checks": 4,
+    "sde_freq": 0,
+    "oversample_hard": 1.0,
+    "sampler": "TPE",
+    "pruner": "Median"
+  }
+}

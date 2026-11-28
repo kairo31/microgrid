@@ -1,0 +1,123 @@
+# Stack MLOps + data engineering microgrid (Redpanda, PostgreSQL, MLflow, Airflow).
+# Jalankan dari folder ini:  docker compose up -d
+# CATATAN: berkas ini BELUM dijalankan dengan Docker pada pengembangan ini (sandbox tanpa Docker);
+# hanya struktur YAML-nya yang diuji. Pin versi image sebelum dipakai di produksi.
+# Kata sandi di bawah hanya untuk pengembangan lokal.
+name: microgrid
+
+x-airflow-common: &airflow-common
+  image: apache/airflow:2.10.5
+  environment: &airflow-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://mg:mg@postgres:5432/airflow
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    _PIP_ADDITIONAL_REQUIREMENTS: "pyarrow numpy scipy gymnasium"   # hanya untuk pengembangan
+    MG_PG_DSN: host=postgres port=5432 dbname=mg user=mg password=mg
+    MG_PROJECT_DIR: /opt/airflow/project
+    MG_EXPORT_DIR: /opt/airflow/data/datasets
+  volumes:
+    - ./airflow/dags:/opt/airflow/dags
+    - ..:/opt/airflow/project:ro
+    - airflow-data:/opt/airflow/data
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.2.7
+    command:
+      - redpanda
+      - start
+      - --mode=dev-container
+      - --smp=1
+      - --memory=1G
+      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr=internal://redpanda:9092,external://localhost:19092
+    ports:
+      - "19092:19092"
+    volumes:
+      - redpanda-data:/var/lib/redpanda/data
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -E 'Healthy:.+true' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  redpanda-init:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.2.7
+    depends_on:
+      redpanda:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >
+        rpk topic create hems.telemetry.raw hems.control.actions hems.telemetry.dlq
+        -X brokers=redpanda:9092 -p 1 -r 1 || true
+    restart: "no"
+
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: mg
+      POSTGRES_PASSWORD: mg
+      POSTGRES_DB: mg
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ../sql/00_create_databases.sql:/docker-entrypoint-initdb.d/00_create_databases.sql:ro
+      - ../sql/postgres_schema.sql:/docker-entrypoint-initdb.d/10_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mg -d mg"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:latest   # pin versi sebelum produksi
+    command: >
+      mlflow server --host 0.0.0.0 --port 5000
+      --backend-store-uri sqlite:////mlflow/mlflow.db
+      --artifacts-destination /mlflow/artifacts --serve-artifacts
+    ports:
+      - "5000:5000"
+    volumes:
+      - mlflow-data:/mlflow
+
+  airflow-init:
+    <<: *airflow-common
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - >
+        airflow db migrate &&
+        airflow users create --username admin --password admin --firstname a --lastname b
+        --role Admin --email admin@example.com
+    restart: "no"
+
+  airflow-webserver:
+    <<: *airflow-common
+    command: webserver
+    ports:
+      - "8080:8080"
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+
+  airflow-scheduler:
+    <<: *airflow-common
+    command: scheduler
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+
+volumes:
+  redpanda-data:
+  postgres-data:
+  mlflow-data:
+  airflow-data:

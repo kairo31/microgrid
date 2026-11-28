@@ -1,0 +1,9 @@
+numpy>=1.26
+scipy>=1.11
+gymnasium>=1.0
+stable-baselines3>=2.3
+optuna>=3.6
+torch>=2.2         # di Kaggle/Colab sudah terpasang
+pytest>=8.0
+pandas>=2.0        # untuk tabel hasil dan ekspor Parquet (opsional)
+pyarrow>=15.0      # opsional: ekspor Parquet
