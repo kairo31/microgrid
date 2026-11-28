@@ -1,0 +1,24 @@
+﻿# Python & ML
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+mlflow_artifacts/
+*.db
+
+# Node / React 3D
+microgrid-3d/node_modules/
+microgrid-3d/dist/
+
+# Secrets & Environment
+.env
+.env.*
+*.pem
+*.key
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.kiro/

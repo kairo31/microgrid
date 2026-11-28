@@ -1,43 +1,19 @@
-# Microgrid hibrida PLTMH-PLTS-baterai-genset: environment, baseline, dan tuning SAC/PPO
+﻿# Microgrid Energy Dispatch Optimization & 3D Digital Twin
 
-Semua data sintetis; semua parameter ilustratif (lihat `mg_config.py`).
+End-to-end rural microgrid energy management system combining a **Bronze/Silver/Gold telemetry data pipeline**, **Deep Reinforcement Learning (SAC & PPO)** benchmarked against **MILP** and **Rule-Based** control, and an interactive **React + Three.js 3D Digital Twin**.
 
-## Isi
-| File | Fungsi |
-| --- | --- |
-| `mg_config.py` | Parameter sistem dan biaya (kRp), skenario harga solar |
-| `mg_data.py` | Generator beban, PLTS, debit sungai (berkorelasi hujan), split, set shift |
-| `mg_env.py` | Environment Gymnasium, kebijakan rule-based dan diesel-only |
-| `mg_milp.py` | MILP perfect-foresight (batas bawah biaya) |
-| `rl_common.py` | Utilitas bersama (model, evaluasi, bootstrap CI) |
-| `evaluate_baselines.py` | Biaya diesel-only, rule-based, MILP per hari |
-| `calibrate.py` | Saran `reward_scale` dan sweep VoLL |
-| `train_optuna.py` | Tuning SAC atau PPO (budget identik, resumable) |
-| `train_final.py` | Latih ulang multi-seed, kurva, test + shift, optimality gap |
-| `tuning_kaggle.ipynb` | Notebook Kaggle/Colab |
-| `test_mg.py`, `test_rl_pipeline.py` | Unit test dan uji alur |
+- **Live 3D Digital Twin:** [https://mikrogrid.annasafyah.dev](https://mikrogrid.annasafyah.dev)
 
-## Urutan kerja
-```bash
-pip install -r requirements.txt
-pytest                                          # 39 tes
-python calibrate.py                             # opsional: kalibrasi reward_scale, VoLL
-python evaluate_baselines.py --scenario S2 --out out
-python train_optuna.py --algo sac --scenario S2 --n-trials 40 --timesteps 100000 --seeds 2 --out out
-python train_optuna.py --algo ppo --scenario S2 --n-trials 40 --timesteps 100000 --seeds 2 --out out
-python train_final.py --params out/best_sac_S2_small_sedang.json --seeds 5 --timesteps 500000 \
-    --baselines out/baselines_S2_sedang.json --out out      # lalu ulangi untuk PPO
-```
-`--n-trials` adalah target total; menjalankan ulang melanjutkan dari `optuna_*.db`.
+## System Architecture
+1. **Data Engineering (`pipeline/`, `sql/`, `infra/`):** Containerized (Docker) ingestion of MQTT edge telemetry (with SQLite outbox buffering) and gridded meteorological datasets (`xarray`) into PostgreSQL/TimescaleDB medallion schemas.
+2. **RL Dispatch Optimization (`mg_env.py`, `train_optuna.py`, `train_final.py`):** Custom Gymnasium environment modeling Solar PV, Micro-Hydro (PLTMH), Battery Energy Storage System (BESS), Diesel Genset, and flexible community loads, tuned via Optuna and evaluated across 5 random seeds (500k timesteps) with 95% bootstrap confidence intervals.
+3. **3D Digital Twin (`microgrid-3d/`):** Isometric CAD-style 3D visualization built with React, Vite, and Three.js (`@react-three/fiber`) for 24-hour energy flow replay across nominal and distribution-shift stress scenarios.
 
-## Temuan awal dan masalah yang diketahui (sandbox 1 core, 1 seed, latihan pendek)
-- **Aturan baterai:** pelepasan baterai dibatasi pada defisit yang ada (inverter mengikuti beban). Sebelum aturan ini PPO macet di biaya validasi sekitar 300 kRp/hari karena membuang daya baterai; sesudahnya sekitar 27 (rule-based 30, MILP 16).
-- **Genset tidak dipakai (PPO):** pada hari kering atau PLTMH padam, PPO standar menyetel `a_gen` ke -1 dan tidak pernah menyalakan genset, sehingga biaya test jauh di atas rule-based (sekitar 170 vs 94). Latihan lebih panjang (300 ribu langkah), entropi lebih tinggi, dan oversampling hari defisit tidak memperbaiki. Penyebab yang terdiagnosis: eksplorasi tanpa korelasi waktu (genset butuh menyala berjam-jam) dan aksi tersaturasi di batas.
-- **gSDE (`--sde-freq 16`)** sempat memperbaiki PPO pada 100 ribu langkah (test 127, kemarau 958) tetapi runtuh lagi pada 150-200 ribu langkah. **SAC** (update tiap 4 langkah, 100 ribu langkah) terus membaik dan tetap memakai genset, tetapi belum cukup bukti. Ini harus dijawab lewat tuning dan multi-seed yang adil, atau lewat perubahan formulasi aksi genset (mis. pelindung auto-start pada SoC rendah, yang mengubah apa yang dipelajari agen).
-- Opsi `--sde-freq` dan `--oversample-hard` ada di `train_optuna.py` dan `train_final.py`, berlaku sama untuk SAC dan PPO (default mati).
+## Benchmark Summary (Scenario S2 — Medium Fuel Price, 5 Seeds)
 
-## Catatan
-- Test set hanya dipakai di `train_final.py`, sekali, setelah tuning selesai.
-- Budget tuning (trial, timestep, seed, hari validasi, sampler, pruner) harus sama untuk SAC dan PPO.
-- Genset dikodekan lewat ambang pada aksi kontinu (`a_gen <= 0` berarti mati).
-- Kecepatan di sandbox 1 core: PPO sekitar 1 menit, SAC sekitar 6 menit per 100 ribu langkah (`gradient_steps=1`).
+| Scenario | MILP (Oracle) | Rule-Based | PPO (Mean ± Std) | SAC (Mean ± Std) |
+| :--- | :---: | :---: | :---: | :---: |
+| **Test Normal** | 28.92 kRp/d | 78.74 kRp/d | 87.67 ± 10.14 | **82.87 ± 10.85** |
+| **Heavy Rain (Hujan Lebat)** | 1.78 kRp/d | 17.08 kRp/d | 20.66 ± 20.69 | **11.36 ± 6.05** |
+| **Hydro Outage (PLTMH Padam)** | 51.85 kRp/d | 89.09 kRp/d | 232.95 ± 12.76 | **147.92 ± 33.89** |
+| **Extreme Drought (Kemarau Ekstrem)** | 268.16 kRp/d | 354.31 kRp/d | 1294.44 ± 50.67 | **928.86 ± 243.46** |
