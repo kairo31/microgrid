@@ -4,6 +4,10 @@ An end-to-end rural microgrid project combining a telemetry data pipeline, energ
 
 - **Live 3D digital twin:** [mikrogrid.annasafyah.dev](https://mikrogrid.annasafyah.dev)
 
+## 3D digital twin
+
+![Microgrid 3D digital twin simulation](docs/microgrid-3d-simulation.png)
+
 ## Project overview
 
 - **Data pipeline** (`pipeline/`, `sql/`, `infra/`): Docker-based ingestion of MQTT edge telemetry, buffered locally with SQLite, and gridded weather data into PostgreSQL/TimescaleDB medallion layers.
